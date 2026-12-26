@@ -2,6 +2,8 @@
 
 Run from the project folder:  py -3.14 -m streamlit run app_dataset1.py
 """
+import html
+import math
 from pathlib import Path
 
 import joblib
@@ -15,58 +17,97 @@ MODEL_PATH = Path(__file__).parent / "models" / "dataset1_model.joblib"
 # Anything this big already gives the same result, so the user is never blocked.
 SAFE_LIMIT = 1e12
 
-BLUE, RED, GREEN, CRITICAL, GREY = "#257de0", "#ec4647", "#0aac23", "#dc3c3d", "#666666"
+BLUE, RED, GREEN, GREY = "#257de0", "#ec4647", "#0aac23", "#5f6b7a"
 
-# Input boxes grouped into three cards: {column name: label}
-GROUPS = {
-    "🛣️ Route and conditions": {
-        "traffic_congestion_level": "Traffic congestion level",
-        "route_risk_level": "Route risk level",
-        "weather_condition_severity": "Weather severity",
-    },
-    "🏭 Warehouse operations": {
-        "warehouse_inventory_level": "Warehouse inventory level",
-        "loading_unloading_time": "Loading / unloading time (hours)",
-        "customs_clearance_time": "Customs clearance time (hours)",
-        "order_fulfillment_status": "Order fulfilment status",
-    },
-    "📦 Shipment and driver": {
-        "lead_time_days": "Lead time (days)",
-        "cargo_condition_status": "Cargo condition status",
-        "fatigue_monitoring_score": "Driver fatigue score",
-    },
+# Every input: column name -> (label, short description from the dataset's Kaggle page)
+FIELDS = {
+    "traffic_congestion_level": ("Traffic congestion level",
+                                 "How busy the roads are. 0 = clear, 10 = jammed."),
+    "route_risk_level": ("Route risk level",
+                         "How risky the route is. 0 = safe, 10 = very risky."),
+    "weather_condition_severity": ("Weather severity",
+                                   "How bad the weather is. 0 = calm, 1 = severe."),
+    "warehouse_inventory_level": ("Warehouse inventory level",
+                                  "Units of stock currently in the warehouse."),
+    "loading_unloading_time": ("Loading / unloading time (hours)",
+                               "Time spent loading or unloading the goods."),
+    "customs_clearance_time": ("Customs clearance time",
+                               "Time needed to clear customs (the dataset gives no unit)."),
+    "order_fulfillment_status": ("Order fulfilment status",
+                                 "Was the order fulfilled on time? 0 = no, 1 = yes."),
+    "lead_time_days": ("Lead time (days)",
+                       "Average days a supplier takes to deliver materials."),
+    "cargo_condition_status": ("Cargo condition status",
+                               "Condition of the goods from sensors. 0 = poor, 1 = good."),
+    "fatigue_monitoring_score": ("Driver fatigue score",
+                                 "How tired the driver is. 0 = alert, 1 = exhausted."),
 }
-LABELS = {column: label for fields in GROUPS.values() for column, label in fields.items()}
+LABELS = {column: label for column, (label, _) in FIELDS.items()}
+
+# The three input cards: key -> (icon, title, subtitle, accent colour, columns)
+GROUPS = {
+    "route": ("🛣️", "Route and conditions", "Out on the road", BLUE,
+              ["traffic_congestion_level", "route_risk_level", "weather_condition_severity"]),
+    "warehouse": ("🏭", "Warehouse operations", "Before it leaves", "#f08c00",
+                  ["warehouse_inventory_level", "loading_unloading_time",
+                   "customs_clearance_time", "order_fulfillment_status"]),
+    "shipment": ("📦", "Shipment and driver", "What is moving, and who drives", "#7c4ddb",
+                 ["lead_time_days", "cargo_condition_status", "fatigue_monitoring_score"]),
+}
 
 st.set_page_config(page_title="Delivery Delay Predictor", page_icon="🚚", layout="wide")
 
+# ---------- Styling ----------
+card_css = "".join(
+    f".st-key-{key} {{ background: #ffffff; border-top: 6px solid {colour} !important; "
+    "border-radius: 16px; box-shadow: 0 6px 22px rgba(20,50,100,.08); }"
+    for key, (_, _, _, colour, _) in GROUPS.items())
+
 st.markdown(f"""
 <style>
-.block-container {{ padding-top: 4.5rem; max-width: 1150px; }}
-.hero {{ background: linear-gradient(120deg, #0e3d7e, {BLUE}); color: #ffffff;
-         padding: 28px 32px; border-radius: 16px; margin-bottom: 18px; }}
-.hero h1 {{ color: #ffffff; margin: 0; padding: 0; font-size: 2.1rem; }}
-.hero p {{ margin: 6px 0 0; opacity: .9; }}
-.result {{ border: 1px solid rgba(11,11,11,.10); border-radius: 16px; padding: 22px 24px;
-           background: #ffffff; box-shadow: 0 4px 18px rgba(11,11,11,.06); }}
-.verdict {{ font-size: 1.3rem; font-weight: 700; color: #191919; white-space: nowrap; }}
-.big {{ font-size: 2.8rem; font-weight: 700; line-height: 1.15; color: #191919; margin-top: 8px;
-        white-space: nowrap; }}
-.sub {{ color: {GREY}; font-size: .92rem; }}
-.meter {{ position: relative; height: 14px; border-radius: 7px; background: #cce3fd; margin: 18px 0 6px; }}
-.fill {{ height: 14px; border-radius: 7px; background: {BLUE}; }}
-.mark {{ position: absolute; top: -5px; width: 3px; height: 24px; background: #191919; }}
-.row {{ display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: .86rem; color: #191919; }}
+[data-testid="stAppViewContainer"] {{ background: linear-gradient(180deg, #e4eefc 0, #f7f9fc 460px); }}
+[data-testid="stHeader"] {{ background: transparent; }}
+[data-testid="stWidgetLabel"] p {{ font-weight: 600; }}
+.block-container {{ padding-top: 4rem; max-width: 1150px; }}
+{card_css}
+.hero {{ position: relative; overflow: hidden; color: #ffffff; border-radius: 20px;
+         padding: 30px 34px 40px; margin-bottom: 10px; box-shadow: 0 10px 30px rgba(14,61,126,.28);
+         background: linear-gradient(120deg, #0b2f66, #1c63c4 60%, #3aa0f0); }}
+.hero h1 {{ color: #ffffff; margin: 0; padding: 0; font-size: 2.2rem; }}
+.hero p {{ margin: 6px 0 16px; opacity: .92; }}
+.chip {{ display: inline-block; background: rgba(255,255,255,.18); border-radius: 20px;
+         padding: 4px 14px; margin: 0 8px 6px 0; font-size: .85rem; }}
+.truck {{ position: absolute; right: 36px; bottom: 6px; font-size: 5.5rem; transform: scaleX(-1); }}
+.road {{ position: absolute; left: 0; right: 0; bottom: 14px; height: 3px;
+         background: repeating-linear-gradient(90deg, rgba(255,255,255,.55) 0 26px, transparent 26px 46px); }}
+@media (max-width: 800px) {{ .truck {{ display: none; }} }}
+.head {{ display: flex; align-items: center; gap: 12px; color: #191919; margin-bottom: 12px; }}
+.badge {{ font-size: 1.5rem; width: 46px; height: 46px; border-radius: 12px; flex: 0 0 46px;
+          display: flex; align-items: center; justify-content: center; }}
+.sub {{ color: {GREY}; font-size: .88rem; }}
+.result {{ border: 1px solid rgba(11,11,11,.08); border-radius: 18px; padding: 20px 22px;
+           background: #ffffff; box-shadow: 0 6px 22px rgba(20,50,100,.08); margin-bottom: 14px; }}
+.verdict {{ border-radius: 12px; padding: 10px 14px; text-align: center;
+            font-size: 1.25rem; font-weight: 700; line-height: 1.3; }}
+.centre {{ text-align: center; }}
+.gauge {{ display: block; width: 100%; max-width: 330px; margin: 14px auto 6px; }}
+.title {{ font-size: 1.1rem; font-weight: 700; color: #191919; }}
+.row {{ display: flex; align-items: center; gap: 10px; margin-top: 9px; font-size: .86rem; color: #191919; }}
 .name {{ flex: 0 0 40%; text-align: right; line-height: 1.25; }}
 .track {{ flex: 1; position: relative; height: 14px; border-radius: 4px;
-          background: linear-gradient(#666666, #666666) center / 1px 100% no-repeat #efefef; }}
+          background: linear-gradient(#666666, #666666) center / 1px 100% no-repeat #eef1f6; }}
 .bar {{ position: absolute; top: 0; height: 14px; min-width: 2px; }}
 .num {{ flex: 0 0 58px; color: {GREY}; font-variant-numeric: tabular-nums; }}
 .key {{ display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }}
 </style>
 <div class="hero">
-  <h1>🚚 Delivery Delay Predictor</h1>
-  <p>Enter the shipment details to estimate whether it will arrive late.</p>
+<h1>Delivery Delay Predictor</h1>
+<p>Describe a shipment and see whether it is likely to arrive late.</p>
+<span class="chip">📊 32,065 hourly records</span>
+<span class="chip">🧮 10 inputs</span>
+<span class="chip">🤖 Logistic regression</span>
+<div class="road"></div>
+<div class="truck">🚚</div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -94,22 +135,29 @@ def reset_inputs():
 
 
 with st.sidebar:
-    st.header("Settings")
+    st.header("⚙️ Settings")
     balanced = st.toggle(
         "Balanced class weights",
         help="Off: a realistic chance of being late. On: late and on-time deliveries count equally.")
-    st.button("Reset to typical values", on_click=reset_inputs, width="stretch")
+    st.button("↺ Reset to typical values", on_click=reset_inputs, width="stretch")
     st.caption("Logistic regression trained on Dataset 1 (hourly logistics records). "
                "A delivery counts as late when its delivery time deviation is above 0 hours.")
 
 # ---------- Inputs: no minimum or maximum, any number is accepted ----------
-for card, (title, fields) in zip(st.columns(3), GROUPS.items()):
-    with card.container(border=True, height="stretch"):
-        st.markdown(f"**{title}**")
-        for column, label in fields.items():
+st.markdown("### Shipment details")
+for column_box, (key, (icon, title, subtitle, colour, columns)) in zip(st.columns(3), GROUPS.items()):
+    with column_box.container(border=True, height="stretch", key=key):
+        st.markdown(f'<div class="head"><div class="badge" style="background:{colour}1f">{icon}</div>'
+                    f'<div><b>{title}</b><div class="sub">{subtitle}</div></div></div>',
+                    unsafe_allow_html=True)
+        for column in columns:
+            label, description = FIELDS[column]
             s = stats[column]
-            st.number_input(label, key=column, step=1.0 if s["max"] > 2 else 0.1, format="%.10g",
-                            help=f"Values in the data: {s['min']:.2f} to {s['max']:.2f}")
+            # A small gap keeps each description next to its own box
+            with st.container(gap="xxsmall"):
+                st.number_input(label, key=column, step=1.0 if s["max"] > 2 else 0.1, format="%.10g",
+                                help=f"Values in the data: {s['min']:.2f} to {s['max']:.2f}")
+                st.caption(description)
 
 # ---------- Prediction ----------
 values = np.array([st.session_state[c] for c in features], dtype=float)
@@ -134,22 +182,34 @@ else:
     reference_text = f"Black line: average shipment ({reference:.1%} late)"
     measure = "estimated chance of arriving late"
 
-icon, verdict, colour = ("⚠️", "Likely LATE", CRITICAL) if late else ("✅", "Likely ON TIME", GREEN)
+# Colours of the verdict banner and the gauge
+if late:
+    icon, verdict, colour, soft, dark = "⚠️", "Likely LATE", RED, "#fdecec", "#a92b2c"
+else:
+    icon, verdict, colour, soft, dark = "✅", "Likely ON TIME", GREEN, "#e6f6e8", "#06701a"
 
 st.markdown("### Result")
 left, right = st.columns([5, 7])
 
 with left:
-    st.markdown(f"""
-<div class="result" style="border-top: 6px solid {colour};">
-  <div class="verdict">{icon} {verdict}</div>
-  <div class="big">{shown}</div>
-  <div class="sub">{measure}</div>
-  <div class="meter"><div class="fill" style="width:{probability * 100:.2f}%"></div>
-       <div class="mark" style="left:{reference * 100:.2f}%"></div></div>
-  <div class="sub">{reference_text}</div>
-</div>
-""", unsafe_allow_html=True)
+    # Half-circle gauge. The black line marks the reference value.
+    arc = "M 20 100 A 80 80 0 0 1 180 100"
+    angle = math.pi * (1 - reference)
+    x1, y1 = 100 + 68 * math.cos(angle), 100 - 68 * math.sin(angle)
+    x2, y2 = 100 + 92 * math.cos(angle), 100 - 92 * math.sin(angle)
+    st.markdown(
+        f'<div class="result"><div class="verdict" style="background:{soft}; color:{dark}">{icon} {verdict}</div>'
+        '<svg class="gauge" viewBox="0 0 200 118">'
+        f'<path d="{arc}" fill="none" stroke="#e8edf5" stroke-width="20"/>'
+        f'<path d="{arc}" fill="none" stroke="{colour}" stroke-width="20" pathLength="100" '
+        f'stroke-dasharray="{probability * 100:.2f} 100"/>'
+        f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="#191919" stroke-width="2.5"/>'
+        f'<text x="100" y="98" text-anchor="middle" font-size="27" font-weight="700" fill="#191919">{html.escape(shown)}</text>'
+        f'<text x="20" y="116" text-anchor="middle" font-size="9" fill="{GREY}">0%</text>'
+        f'<text x="180" y="116" text-anchor="middle" font-size="9" fill="{GREY}">100%</text>'
+        '</svg>'
+        f'<div class="sub centre">{measure}<br>{reference_text}</div></div>',
+        unsafe_allow_html=True)
 
 # How much each input moved the result, compared with an average shipment
 scaler, regression = model.named_steps["standardscaler"], model.named_steps["logisticregression"]
@@ -175,10 +235,10 @@ with right:
                  f'<div class="num">{format(value, "+.3f" if abs(value) < 1000 else "+.1e")}</div></div>')
 
     st.markdown(
-        '<div class="result"><div class="verdict" style="font-size:1.1rem">What moved the result</div>'
+        '<div class="result"><div class="title">What moved the result</div>'
         f'<div class="sub"><span class="key" style="background:{BLUE}"></span>Towards on time'
         f'<span class="key" style="background:{RED}; margin-left:16px"></span>Towards late</div>'
-        f'{bars}<div class="sub" style="margin-top:8px">Effect compared with an average shipment '
+        f'{bars}<div class="sub" style="margin-top:10px">Effect compared with an average shipment '
         '(log-odds). Short bars mean the input barely matters.</div></div>',
         unsafe_allow_html=True)
 

@@ -33,14 +33,8 @@ FIELDS = {
                                "Time spent loading or unloading the goods."),
     "customs_clearance_time": ("Customs clearance time",
                                "Time needed to clear customs (the dataset gives no unit)."),
-    "order_fulfillment_status": ("Order fulfilment status",
-                                 "Was the order fulfilled on time? 0 = no, 1 = yes."),
     "lead_time_days": ("Lead time (days)",
                        "Average days a supplier takes to deliver materials."),
-    "cargo_condition_status": ("Cargo condition status",
-                               "Condition of the goods from sensors. 0 = poor, 1 = good."),
-    "fatigue_monitoring_score": ("Driver fatigue score",
-                                 "How tired the driver is. 0 = alert, 1 = exhausted."),
 }
 LABELS = {column: label for column, (label, _) in FIELDS.items()}
 
@@ -49,10 +43,9 @@ GROUPS = {
     "route": ("🛣️", "Route and conditions", "Out on the road", BLUE,
               ["traffic_congestion_level", "route_risk_level", "weather_condition_severity"]),
     "warehouse": ("🏭", "Warehouse operations", "Before it leaves", "#f08c00",
-                  ["warehouse_inventory_level", "loading_unloading_time",
-                   "customs_clearance_time", "order_fulfillment_status"]),
-    "shipment": ("📦", "Shipment and driver", "What is moving, and who drives", "#7c4ddb",
-                 ["lead_time_days", "cargo_condition_status", "fatigue_monitoring_score"]),
+                  ["warehouse_inventory_level", "loading_unloading_time"]),
+    "shipment": ("📦", "Supplier and customs", "Waiting times", "#7c4ddb",
+                 ["lead_time_days", "customs_clearance_time"]),
 }
 
 st.set_page_config(page_title="Delivery Delay Predictor", page_icon="🚚", layout="wide")
@@ -105,7 +98,7 @@ st.markdown(f"""
 <h1>Delivery Delay Predictor</h1>
 <p>Describe a shipment and see whether it is likely to arrive late.</p>
 <span class="chip">📊 32,065 hourly records</span>
-<span class="chip">🧮 10 inputs</span>
+<span class="chip">🧮 7 inputs</span>
 <span class="chip">🤖 Logistic regression</span>
 <div class="road"></div>
 <div class="truck">🚚</div>
@@ -114,7 +107,8 @@ st.markdown(f"""
 
 
 @st.cache_resource
-def load_model():
+def load_model(modified):
+    # "modified" is the file's time stamp, so a retrained model is loaded again
     return joblib.load(MODEL_PATH)
 
 
@@ -122,7 +116,7 @@ if not MODEL_PATH.exists():
     st.error("Model file not found. Run `py -3.14 scripts/train_dataset1.py` first.")
     st.stop()
 
-bundle = load_model()
+bundle = load_model(MODEL_PATH.stat().st_mtime)
 features, stats = bundle["features"], bundle["stats"]
 
 # Start every box at the typical (median) value from the data

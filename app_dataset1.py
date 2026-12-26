@@ -71,7 +71,7 @@ st.markdown(f"""
 .block-container {{ padding-top: 4rem; max-width: 1150px; }}
 {card_css}
 .hero {{ position: relative; overflow: hidden; color: #ffffff; border-radius: 20px;
-         padding: 30px 34px 40px; margin-bottom: 10px; box-shadow: 0 10px 30px rgba(14,61,126,.28);
+         padding: 30px 160px 40px 34px; margin-bottom: 10px;box-shadow: 0 10px 30px rgba(14,61,126,.28);
          background: linear-gradient(120deg, #0b2f66, #1c63c4 60%, #3aa0f0); }}
 .hero h1 {{ color: #ffffff; margin: 0; padding: 0; font-size: 2.2rem; }}
 .hero p {{ margin: 6px 0 16px; opacity: .92; }}
@@ -80,8 +80,9 @@ st.markdown(f"""
 .truck {{ position: absolute; right: 36px; bottom: 6px; font-size: 5.5rem; transform: scaleX(-1); }}
 .road {{ position: absolute; left: 0; right: 0; bottom: 14px; height: 3px;
          background: repeating-linear-gradient(90deg, rgba(255,255,255,.55) 0 26px, transparent 26px 46px); }}
-@media (max-width: 800px) {{ .truck {{ display: none; }} }}
-.head {{ display: flex; align-items: center; gap: 12px; color: #191919; margin-bottom: 12px; }}
+@media (max-width: 1000px) {{ .truck {{ display: none; }} .hero {{ padding-right: 34px; }} }}
+.head {{ display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: #191919; margin-bottom: 12px; }}
+.head > div:last-child {{ flex: 1 1 130px; }}
 .badge {{ font-size: 1.5rem; width: 46px; height: 46px; border-radius: 12px; flex: 0 0 46px;
           display: flex; align-items: center; justify-content: center; }}
 .sub {{ color: {GREY}; font-size: .88rem; }}
